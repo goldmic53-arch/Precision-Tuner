@@ -42,7 +42,15 @@ main{max-width:560px;margin:0 auto;padding:10px 14px 28px}
 .g{position:relative}
 .g svg{display:block;width:100%;height:auto;overflow:visible}
 .cap{font-size:13px;color:var(--dim);text-align:center;margin:-4px 0 6px}
-.needle{transition:transform .12s linear;transform-box:view-box}
+.needle{transition:transform .05s linear;transform-box:view-box}
+.resp{background:var(--strip);border-radius:12px;padding:12px 14px 6px;margin-top:16px}
+.resp h2{font-size:16px;font-weight:600;margin:0 0 4px}
+.resp label{display:block;font-size:14px;margin:8px 0 2px}
+.resp output{float:right;color:var(--acc);font-variant-numeric:tabular-nums;font-weight:600}
+.resp input{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.pre{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 8px}
+.pre button{flex:1 1 30%;min-height:44px;border-radius:10px;border:1px solid #ffffff30;background:transparent;color:var(--ink);cursor:pointer}
+.pre button:focus-visible{outline:3px solid var(--ok)}
 .read{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 16px}
 .read div{background:var(--strip);border-radius:12px;padding:10px 14px}
 .read b{display:block;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -79,6 +87,19 @@ main{max-width:560px;margin:0 auto;padding:10px 14px 28px}
     <button class="btn alt" id="play">Play note</button>
   </div>
   <p class="msg" id="msg">Tap “Start live mic”, or record a 2–3 second clip of one sustained note.</p>
+
+  <section class="resp">
+    <h2>Needle response (averaging)</h2>
+    <label for="tf">Fine needle <output id="tfv"></output></label>
+    <input id="tf" type="range" min="0" max="3000" step="50">
+    <label for="tc">Coarse needle <output id="tcv"></output></label>
+    <input id="tc" type="range" min="0" max="1500" step="25">
+    <div class="pre">
+      <button data-f="300" data-c="50">Quick</button>
+      <button data-f="800" data-c="120">Balanced</button>
+      <button data-f="1800" data-c="300">Steady</button>
+    </div>
+  </section>
 </main>
 
 <script>
@@ -110,28 +131,56 @@ function gauge(svg,range,minor,labelEvery,R,cx,cy,len){
 const fine=gauge($('fine'),15,1,5,105,200,135,100);
 const coarse=gauge($('coarse'),50,2,10,175,200,235,170);
 
-function setNeedles(c){
-  for(const g of [fine,coarse]){
-    const v=c==null?-g.range:Math.max(-g.range,Math.min(g.range,c));
-    g.n.style.transform=`rotate(${v/g.range*SPAN}deg)`;
-    const ok=c!=null&&Math.abs(c)<=2;
-    g.poly.setAttribute('fill',c==null?'var(--dim)':ok?'var(--ok)':'var(--acc)');
-  }
+function setNeedle(g,c){
+  const v=c==null?-g.range:Math.max(-g.range,Math.min(g.range,c));
+  g.n.style.transform=`rotate(${v/g.range*SPAN}deg)`;
+  const ok=c!=null&&Math.abs(c)<=2;
+  g.poly.setAttribute('fill',c==null?'var(--dim)':ok?'var(--ok)':'var(--acc)');
 }
+const setNeedles=c=>{setNeedle(fine,c);setNeedle(coarse,c)};
 setNeedles(null);
 
 const nm=n=>NAMES[((n%12)+12)%12]+'<sub>'+(Math.floor(n/12)-1)+'</sub>';
 const a4=()=>{const v=parseFloat($('a4').value);return v>=400&&v<=480?v:440};
 const freqOf=n=>a4()*Math.pow(2,(n-69)/12);
 
-function show(f){
-  if(!f){$('note').textContent='–';$('lo').textContent=$('hi').textContent='–';$('cents').textContent=$('hz').textContent=$('tgt').textContent='–';$('note').className='';$('cents').className='';setNeedles(null);return}
-  const m=12*Math.log2(f/a4())+69,n=Math.round(m),c=1200*Math.log2(f/freqOf(n));
+const midiOf=f=>12*Math.log2(f/a4())+69;
+// mF = fine-needle pitch, mC = coarse-needle pitch (fractional MIDI). Note name follows the coarse needle;
+// the cents and Hz readouts follow the fine needle.
+function render(mF,mC){
+  if(mC==null){$('note').textContent='–';$('lo').textContent=$('hi').textContent='–';$('cents').textContent=$('hz').textContent=$('tgt').textContent='–';$('note').className='';$('cents').className='';setNeedles(null);return}
+  const n=Math.round(mC),cc=(mC-n)*100,cf=(mF-n)*100;
   $('note').innerHTML=nm(n);$('lo').innerHTML=nm(n-1);$('hi').innerHTML=nm(n+1);
-  const ok=Math.abs(c)<=2;$('note').className=ok?'ok':'';$('cents').className=ok?'ok':'';
-  $('cents').textContent=(c>0?'+':c<0?'−':'')+Math.abs(c).toFixed(1);
-  $('hz').textContent=f.toFixed(2);$('tgt').textContent=freqOf(n).toFixed(2);
-  setNeedles(c);
+  const ok=Math.abs(cf)<=2;$('note').className=ok?'ok':'';$('cents').className=ok?'ok':'';
+  $('cents').textContent=(cf>0.05?'+':cf<-0.05?'−':'')+Math.abs(cf).toFixed(1);
+  $('hz').textContent=(a4()*Math.pow(2,(mF-69)/12)).toFixed(2);$('tgt').textContent=freqOf(n).toFixed(2);
+  setNeedle(fine,cf);setNeedle(coarse,cc);
+}
+const show=f=>{if(!f){mF=mC=null;render(null,null)}else{mF=mC=midiOf(f);render(mF,mC)}};
+
+// per-needle averaging (time constant in ms)
+let mF=null,mC=null,lastT=0;
+const store=(k,v)=>{try{v===undefined?v=localStorage.getItem(k):localStorage.setItem(k,v)}catch(e){}return v};
+const T={f:+(store('tuner.tf')??800),c:+(store('tuner.tc')??120)};
+const word=ms=>ms===0?'Instant':ms<200?'Fast':ms<600?'Medium':ms<1500?'Slow':'Very slow';
+function syncResp(){
+  $('tf').value=T.f;$('tc').value=T.c;
+  $('tfv').textContent=`${T.f} ms · ${word(T.f)}`;$('tcv').textContent=`${T.c} ms · ${word(T.c)}`;
+  store('tuner.tf',T.f);store('tuner.tc',T.c);
+}
+$('tf').addEventListener('input',e=>{T.f=+e.target.value;syncResp()});
+$('tc').addEventListener('input',e=>{T.c=+e.target.value;syncResp()});
+document.querySelectorAll('.pre button').forEach(b=>b.addEventListener('click',()=>{T.f=+b.dataset.f;T.c=+b.dataset.c;syncResp()}));
+syncResp();
+function feed(f){
+  const now=performance.now(),dt=Math.min(250,now-(lastT||now));lastT=now;
+  const m=midiOf(f);
+  if(mC==null||Math.abs(m-mC)>0.6){mF=mC=m}           // new note: jump straight there
+  else{
+    mF+=(m-mF)*(T.f?1-Math.exp(-dt/T.f):1);
+    mC+=(m-mC)*(T.c?1-Math.exp(-dt/T.c):1);
+  }
+  render(mF,mC);
 }
 
 // YIN pitch detector with parabolic interpolation
@@ -169,8 +218,8 @@ async function startLive(){
       const f=yin(buf,ac.sampleRate);
       if(f){
         if(hist.length&&Math.abs(1200*Math.log2(f/median(hist)))>60)hist=[];
-        hist.push(f);if(hist.length>7)hist.shift();quiet=0;show(median(hist));
-      }else if(++quiet>25){hist=[];show(null)}
+        hist.push(f);if(hist.length>5)hist.shift();quiet=0;feed(median(hist));
+      }else{lastT=performance.now();if(++quiet>25){hist=[];show(null)}}
       raf=requestAnimationFrame(loop);
     };loop();
   }catch(e){
@@ -209,6 +258,7 @@ $('play').addEventListener('click',async()=>{
   }catch(e){$('msg').textContent='Audio playback was blocked.'}
 });
 $('a4').addEventListener('change',()=>{if(hist.length)show(median(hist))});
+document.addEventListener('visibilitychange',()=>{lastT=0});
 }
 </script>
 </body>
