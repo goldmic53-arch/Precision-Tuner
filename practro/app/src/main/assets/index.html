@@ -47,7 +47,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 </header>
 
 <style>
-.app{display:grid;max-width:1240px;margin:0 auto}
+.app{display:grid;grid-template-columns:minmax(0,1fr);max-width:1240px;margin:0 auto}
 @media(min-width:900px){.app{grid-template-columns:minmax(0,1fr) minmax(0,440px);align-items:start}.side{border-left:1px solid var(--line);min-height:calc(100vh - 66px)}}
 .stage{padding:14px max(16px,3vw) 22px;display:grid;gap:14px;align-content:start}
 .pend{position:relative;height:clamp(120px,19vh,170px);border-radius:22px;background:radial-gradient(ellipse 70% 60% at 50% 88%,#30264a,transparent 72%),linear-gradient(#1a1624,#14111b);border:1px solid #241f33;transition:box-shadow .15s}
@@ -182,11 +182,11 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 </section>
 
 <style>
-.side{display:grid;align-content:start}
-.pages{display:flex;align-items:flex-start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;border-top:1px solid var(--line)}
+.side{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;min-width:0;overflow:hidden}
+.pages{display:flex;width:100%;align-items:flex-start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;border-top:1px solid var(--line)}
 .pages::-webkit-scrollbar{display:none}
 @media(min-width:900px){.pages{border-top:0}}
-.pane{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;padding:16px max(16px,2vw) 120px;display:grid;gap:14px;align-content:start}
+.pane{position:relative;flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;padding:16px max(16px,2vw) 88px;display:grid;gap:14px;align-content:start}
 .phd{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pane h2{font:700 30px/1.05 Outfit,Inter,sans-serif;letter-spacing:-.02em;margin:0;text-wrap:balance}
 .pnav{display:flex;gap:6px;flex:none}
@@ -234,7 +234,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 select,input[type=number],input[type=text]{min-height:44px;background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px}
 input[type=number]{width:5.5em}
 input[type=text]{width:100%}
-.sw{display:flex;align-items:center;gap:12px;cursor:pointer;min-height:44px;font-weight:600}
+.sw{position:relative;display:flex;align-items:center;gap:12px;cursor:pointer;min-height:44px;font-weight:600}
 .sw input{position:absolute;opacity:0;width:1px;height:1px}
 .sw span{flex:none;width:48px;height:28px;border-radius:14px;background:var(--line);position:relative;transition:background .15s}
 .sw span::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--ink);transition:transform .15s}
@@ -304,7 +304,7 @@ input[type=text]{width:100%}
       <div class="row" id="preCntRow"><span>Count in with</span><span class="stp"><button data-act="stp" data-p="pre.count" data-d="-1" data-min="1" data-max="16" aria-label="Fewer clicks">−</button><b data-show="pre.count"></b><button data-act="stp" data-p="pre.count" data-d="1" data-min="1" data-max="16" aria-label="More clicks">+</button></span><span id="preCntU">clicks</span></div>
       <div class="cin" id="cin" aria-hidden="true"></div>
       <label class="sw"><input type="checkbox" data-bind="pre.sound"><span></span>Use a different sound for the pre-count</label>
-      <label class="sw"><input type="checkbox" data-bind="pre.voice"><span></span>Speak the pre-count numbers</label>
+      <label class="sw"><input type="checkbox" data-bind="pre.voice"><span></span>Speak the pre-count numbers instead of clicking</label>
       <p class="hint" id="preHint"></p>
     </div>
     <div class="card">
@@ -531,7 +531,14 @@ function sanitize(){
 let ctx=null,out=null,noise=null,bus=null,bellBus=null,drumBus=null,drumLP=null;
 function initAudio(){if(ctx)return;const AC=window.AudioContext||window.webkitAudioContext;ctx=new AC({latencyHint:'interactive'});
   out=ctx.createGain();out.gain.value=S.vol.master;out.connect(ctx.destination);
-  noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  Object.keys(VRAW).forEach(decodeV)}
+/* recorded voice clips (supplied by the Android app's text-to-speech), played exactly on the beat */
+const VRAW={},VBUF={};
+function decodeV(w){const raw=VRAW[w];if(!raw||!ctx)return;delete VRAW[w];try{ctx.decodeAudioData(raw).then(buf=>{const d=buf.getChannelData(0);let i=0;while(i<d.length&&Math.abs(d[i])<.04)i++;VBUF[w]={buf,off:Math.max(0,i/buf.sampleRate-.003)}}).catch(()=>{})}catch(e){}}
+window.__voice=(w,b64)=>{try{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);VRAW[w]=u.buffer;decodeV(w)}catch(e){}};
+const hasVoice=()=>!!VBUF['1'];
+function vclip(t,w,dest){const v=VBUF[w];if(!v||!dest)return false;const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=v.buf;g.gain.value=Math.min(1.6,S.vol.click*1.5);s.connect(g);g.connect(dest);s.start(t,v.off);return true}
 function newBus(){bus=ctx.createGain();bus.connect(out);bellBus=ctx.createGain();bellBus.connect(out);
   drumLP=ctx.createBiquadFilter();drumLP.type='lowpass';drumLP.frequency.value=KITS[S.drums.kit].lp;drumBus=ctx.createGain();drumBus.gain.value=S.vol.drums;drumBus.connect(drumLP);drumLP.connect(bus)}
 function killBus(keepBells){const b=bus,bb=bellBus;bus=null;bellBus=null;drumBus=null;drumLP=null;const t=ctx.currentTime;
@@ -586,7 +593,7 @@ function snap(start){return{start,dur:S.beats*60/eb(),beats:S.beats,sub:S.sub,sw
 function vpush(e){vq.push(e);let i=vq.length-1;while(i>0&&vq[i-1].t>e.t){[vq[i-1],vq[i]]=[vq[i],vq[i-1]];i--}}
 function sched(){if(!playing||!bar)return;if(document.hidden)drain();if(!playing||!bar)return;const ahead=ctx.currentTime+(document.hidden?1.5:.12);let g=0;
   while(g++<3000){const b=bar,nM=b.beats*b.sub,nD=b.beats*4,pOn=b.poly&&S.poly.on,dOn=b.drums&&S.drums.on;let did=false;
-    if(b.m<nM){const t=b.start+(b.m+(b.sub%2===0&&b.m%2?b.swing:0))*b.dur/nM;if(t<ahead){const beat=Math.floor(b.m/b.sub),s=b.m%b.sub,lv=s?'s':b.acc[beat];if(lv)click(t,lv,bus);vpush({t,k:'beat',beat,s,lv,bar:b.no,beats:b.beats});b.m++;did=true}}
+    if(b.m<nM){const t=b.start+(b.m+(b.sub%2===0&&b.m%2?b.swing:0))*b.dur/nM;if(t<ahead){const beat=Math.floor(b.m/b.sub),s=b.m%b.sub,lv=s?'s':b.acc[beat];if(lv)click(t,lv,bus);let v=false;if(S.voice&&hasVoice()){if(s===0&&lv)v=vclip(t,String(beat+1),bus);else if(b.sub===2&&s===1)v=vclip(t,'and',bus)}vpush({t,k:'beat',beat,s,lv,bar:b.no,beats:b.beats,v});b.m++;did=true}}
     if(pOn&&b.p<b.poly){const t=b.start+b.p*b.dur/b.poly;if(t<ahead){tone(t,{type:'triangle',f:b.p?990:1320,dur:.05,vol:S.vol.poly*.8,dest:bus});vpush({t,k:'poly',i:b.p});b.p++;did=true}}
     if(dOn&&b.d<nD){const t=b.start+(b.d+(b.d%2?b.swing:0))*b.dur/nD;if(t<ahead){INST.forEach(([k])=>{if(S.drums.steps[k][b.d])drum(k,t,S.vol[k])});vpush({t,k:'step',i:b.d});b.d++;did=true}}
     if(!did){const end=b.start+b.dur,fin=b.m>=nM&&(!pOn||b.p>=b.poly)&&(!dOn||b.d>=nD);if(fin&&end<ahead){nextBar(end);continue}break}}
@@ -613,7 +620,7 @@ let paused=false;
 function play(){initAudio();try{ctx.resume()}catch(e){}if(playing)return;newBus();const resume=paused;playing=true;paused=false;
   if(resume)barNo++;else{barNo=0;barOff=0;TR.bars=0;if(S.trainer.on){S.bpm=S.trainer.start;renderTempo()}}
   let t0=ctx.currentTime+.06;
-  if(S.pre.on){const n=preN(),bd=60/eb();for(let i=0;i<n;i++){const t=t0+i*bd,first=S.pre.mode==='bars'?i%S.beats===0:i===0;preClick(t,first);vpush({t,k:'pre',i,n,lab:preLabel(i,n),first})}t0+=n*bd;vpush({t:t0-.01,k:'preEnd'})}
+  if(S.pre.on){const n=preN(),bd=60/eb();for(let i=0;i<n;i++){const t=t0+i*bd,first=S.pre.mode==='bars'?i%S.beats===0:i===0,lab=preLabel(i,n);let v=false;if(S.pre.voice)v=vclip(t,String(lab),bus);else preClick(t,first);vpush({t,k:'pre',i,n,lab,first,v})}t0+=n*bd;vpush({t:t0-.01,k:'preEnd'})}
   bar=snap(t0);
   if(S.timer.on){if(T.el>=S.timer.len)resetTimer();T.run=t0-T.el;T.done=false;T.next=nextIdx(T.el)}
   sched();timerId=setInterval(sched,25);renderPlay();wake();if(window.Android)try{Android.setPlaying(true)}catch(e){}}
@@ -649,15 +656,15 @@ function handle(e){
       if(S.flash&&e.lv===3){const p=$('#pendBox');p.classList.add('fa');setTimeout(()=>p.classList.remove('fa'),110)}
       if(!$('#live').hidden){const lb=$('#lvBeat');lb.textContent=e.beat+1;lb.className='lvbeat '+(e.lv===3?'a':e.lv?'n':'');setTimeout(()=>lb.className='lvbeat',110)}
       if(e.lv&&S.vib&&navigator.vibrate)try{navigator.vibrate(e.lv===3?35:15)}catch(x){}
-      if(e.lv)say(String(e.beat+1))}
-    else{if(S.sub===2&&e.s===1)say('and');if(e.lv)lamp('s')}}
+      if(e.lv&&!e.v&&!hasVoice())say(String(e.beat+1))}
+    else{if(S.sub===2&&e.s===1&&!e.v&&!hasVoice())say('and');if(e.lv)lamp('s')}}
   else if(e.k==='pre'){beatCount++;lastBeatT=e.t;lastBeatLen=60/eb();
       $('#ctrBar').textContent='Pre-count';$('#ctrBeat').textContent=S.pre.mode==='bars'?`Beat ${e.lab} · bar ${Math.floor(e.i/S.beats)+1} of ${S.pre.bars}`:`${e.lab} to go`;
       lamp(e.first?'a':'n');const cb=$('#cbig');cb.innerHTML=`${e.lab}<small>${S.pre.mode==='bars'?'count-in':'to go'}</small>`;cb.classList.add('on');
       $$('#cin span').forEach((x,j)=>x.classList.toggle('on',j<=e.i));
       if(!$('#live').hidden){const lb=$('#lvBeat');lb.textContent=e.lab;lb.className='lvbeat n';setTimeout(()=>lb.className='lvbeat',110)}
       if(S.vib&&navigator.vibrate)try{navigator.vibrate(e.first?35:15)}catch(x){}
-      if(S.pre.voice||S.voice)say(String(e.lab),true)}
+      if(S.pre.voice&&!e.v)say(String(e.lab),true)}
   else if(e.k==='preEnd'){$('#cbig').classList.remove('on');$$('#cin span').forEach(x=>x.classList.remove('on'))}
   else if(e.k==='poly'){const pd=$('#pdots').querySelectorAll('b');pd.forEach(b=>b.classList.remove('cur'));if(pd[e.i])pd[e.i].classList.add('cur')}
   else if(e.k==='step'){$$('.st.ph').forEach(x=>x.classList.remove('ph'));$$(`.st[data-i="${e.i}"]`).forEach(x=>x.classList.add('ph'))}
@@ -852,6 +859,7 @@ sanitize();renderAll();renderPlay();
 const fab=$('#fab');
 try{const io=new IntersectionObserver(es=>{fab.hidden=es[0].isIntersecting});io.observe($('#playBtn'))}catch(e){}
 requestAnimationFrame(frame);
+if(window.Android&&Android.prepareVoice)try{Android.prepareVoice()}catch(e){}
 }
 </script>
 </body>

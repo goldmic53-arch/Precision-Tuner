@@ -10,6 +10,8 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.util.Base64;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -22,6 +24,7 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 import androidx.webkit.WebViewAssetLoader;
 import java.io.File;
+import java.nio.file.Files;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +36,8 @@ public class MainActivity extends Activity {
   private ValueCallback<Uri[]> fileCb;
   private TextToSpeech tts;
   private boolean ttsReady = false;
+  private volatile boolean voiceWanted = false, voiceStarted = false;
+  private static final String[] WORDS = {"1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","and"};
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -43,7 +48,13 @@ public class MainActivity extends Activity {
       if (status == TextToSpeech.SUCCESS) {
         tts.setLanguage(Locale.getDefault());
         tts.setSpeechRate(1.7f);
+        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+          @Override public void onStart(String id) { }
+          @Override public void onDone(String id) { if (id.startsWith("v_")) pushClip(id.substring(2)); }
+          @Override public void onError(String id) { }
+        });
         ttsReady = true;
+        maybeMakeVoice();
       }
     });
 
@@ -108,7 +119,44 @@ public class MainActivity extends Activity {
     super.onDestroy();
   }
 
+  private File clipFile(String w) {
+    return new File(getCacheDir(), "voice_" + Locale.getDefault().toLanguageTag() + "_" + w + ".wav");
+  }
+
+  private void pushClip(String w) {
+    try {
+      File f = clipFile(w);
+      if (!f.exists() || f.length() < 100) return;
+      final String js = "window.__voice&&window.__voice('" + w + "','" + Base64.encodeToString(Files.readAllBytes(f.toPath()), Base64.NO_WRAP) + "')";
+      runOnUiThread(() -> web.evaluateJavascript(js, null));
+    } catch (Exception e) { }
+  }
+
+  private synchronized void maybeMakeVoice() {
+    if (!ttsReady || !voiceWanted || voiceStarted) return;
+    voiceStarted = true;
+    boolean need = false;
+    for (String w : WORDS) {
+      if (clipFile(w).exists() && clipFile(w).length() > 100) pushClip(w);
+      else need = true;
+    }
+    if (!need) return;
+    tts.setSpeechRate(1.35f);
+    for (String w : WORDS) {
+      File f = clipFile(w);
+      if (f.exists() && f.length() > 100) continue;
+      tts.synthesizeToFile(w, null, f, "v_" + w);
+    }
+    tts.setSpeechRate(1.7f);
+  }
+
   private class Bridge {
+    @JavascriptInterface public void prepareVoice() {
+      voiceWanted = true;
+      voiceStarted = false;
+      runOnUiThread(MainActivity.this::maybeMakeVoice);
+    }
+
     @JavascriptInterface public void setPlaying(boolean on) { }
 
     @JavascriptInterface public void keepAwake(final boolean on) {
