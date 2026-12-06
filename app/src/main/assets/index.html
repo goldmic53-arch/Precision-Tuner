@@ -42,7 +42,7 @@ main{max-width:560px;margin:0 auto;padding:10px 14px 28px}
 .g{position:relative}
 .g svg{display:block;width:100%;height:auto;overflow:visible}
 .cap{font-size:13px;color:var(--dim);text-align:center;margin:-4px 0 6px}
-.needle{transition:transform .05s linear;transform-box:view-box}
+.needle{transform-box:view-box}
 .resp{background:var(--strip);border-radius:12px;padding:12px 14px 6px;margin-top:16px}
 .resp h2{font-size:16px;font-weight:600;margin:0 0 4px}
 .resp label{display:block;font-size:14px;margin:8px 0 2px}
@@ -50,7 +50,11 @@ main{max-width:560px;margin:0 auto;padding:10px 14px 28px}
 .resp input{width:100%;height:44px;accent-color:var(--acc);margin:0}
 .pre{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 8px}
 .pre button{flex:1 1 30%;min-height:44px;border-radius:10px;border:1px solid #ffffff30;background:transparent;color:var(--ink);cursor:pointer}
-.pre button:focus-visible{outline:3px solid var(--ok)}
+.pre button:focus-visible,.seg button:focus-visible{outline:3px solid var(--ok)}
+.seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;background:#0004;border-radius:10px;padding:4px;margin:4px 0 10px}
+.seg button{min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--ink);font-size:13px;line-height:1.15;padding:2px;cursor:pointer}
+.seg button.on{background:var(--acc);color:#1a1208;font-weight:600}
+.pre{margin-top:12px}
 .read{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 16px}
 .read div{background:var(--strip);border-radius:12px;padding:10px 14px}
 .read b{display:block;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -89,17 +93,24 @@ main{max-width:560px;margin:0 auto;padding:10px 14px 28px}
   <p class="msg" id="msg">Tap “Start live mic”, or record a 2–3 second clip of one sustained note.</p>
 
   <section class="resp">
-    <h2>Needle response (averaging)</h2>
-    <label for="tf">Fine needle <output id="tfv"></output></label>
+    <h2>Fine needle (top)</h2>
+    <label for="tf">Averaging <output id="tfv"></output></label>
     <input id="tf" type="range" min="0" max="3000" step="50">
-    <label for="tc">Coarse needle <output id="tcv"></output></label>
-    <input id="tc" type="range" min="0" max="1500" step="25">
-    <div class="pre">
-      <button data-f="300" data-c="50">Quick</button>
-      <button data-f="800" data-c="120">Balanced</button>
-      <button data-f="1800" data-c="300">Steady</button>
-    </div>
+    <label>Needle speed <output id="sfv"></output></label>
+    <div class="seg" data-k="sf"><button type="button" data-i="0">Very slow</button><button type="button" data-i="1">Slow</button><button type="button" data-i="2">Normal</button><button type="button" data-i="3">Fast</button><button type="button" data-i="4">Instant</button></div>
   </section>
+  <section class="resp">
+    <h2>Coarse needle (bottom)</h2>
+    <label for="tc">Averaging <output id="tcv"></output></label>
+    <input id="tc" type="range" min="0" max="1500" step="25">
+    <label>Needle speed <output id="scv"></output></label>
+    <div class="seg" data-k="sc"><button type="button" data-i="0">Very slow</button><button type="button" data-i="1">Slow</button><button type="button" data-i="2">Normal</button><button type="button" data-i="3">Fast</button><button type="button" data-i="4">Instant</button></div>
+  </section>
+  <div class="pre">
+    <button type="button" data-p="0">Quick</button>
+    <button type="button" data-p="1">Balanced</button>
+    <button type="button" data-p="2">Steady</button>
+  </div>
 </main>
 
 <script>
@@ -161,16 +172,24 @@ const show=f=>{if(!f){mF=mC=null;render(null,null)}else{mF=mC=midiOf(f);render(m
 // per-needle averaging (time constant in ms)
 let mF=null,mC=null,lastT=0;
 const store=(k,v)=>{try{v===undefined?v=localStorage.getItem(k):localStorage.setItem(k,v)}catch(e){}return v};
-const T={f:+(store('tuner.tf')??800),c:+(store('tuner.tc')??120)};
+const SPEEDS=['Very slow','Slow','Normal','Fast','Instant'],GLIDE=[900,450,220,90,0];
+const num=(k,d)=>{const v=store(k);return v==null||v===''||isNaN(+v)?d:+v};
+const T={f:num('tuner.tf',800),c:num('tuner.tc',120),sf:num('tuner.sf',1),sc:num('tuner.sc',3)};
+const PRESETS=[{f:300,c:50,sf:3,sc:4},{f:800,c:120,sf:1,sc:3},{f:1800,c:300,sf:0,sc:2}];
 const word=ms=>ms===0?'Instant':ms<200?'Fast':ms<600?'Medium':ms<1500?'Slow':'Very slow';
 function syncResp(){
   $('tf').value=T.f;$('tc').value=T.c;
   $('tfv').textContent=`${T.f} ms · ${word(T.f)}`;$('tcv').textContent=`${T.c} ms · ${word(T.c)}`;
-  store('tuner.tf',T.f);store('tuner.tc',T.c);
+  $('sfv').textContent=SPEEDS[T.sf];$('scv').textContent=SPEEDS[T.sc];
+  document.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>{const on=+b.dataset.i===T[g.dataset.k];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}));
+  fine.n.style.transition=`transform ${GLIDE[T.sf]}ms cubic-bezier(.2,.7,.3,1)`;
+  coarse.n.style.transition=`transform ${GLIDE[T.sc]}ms cubic-bezier(.2,.7,.3,1)`;
+  store('tuner.tf',T.f);store('tuner.tc',T.c);store('tuner.sf',T.sf);store('tuner.sc',T.sc);
 }
 $('tf').addEventListener('input',e=>{T.f=+e.target.value;syncResp()});
 $('tc').addEventListener('input',e=>{T.c=+e.target.value;syncResp()});
-document.querySelectorAll('.pre button').forEach(b=>b.addEventListener('click',()=>{T.f=+b.dataset.f;T.c=+b.dataset.c;syncResp()}));
+document.querySelectorAll('.seg').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;T[g.dataset.k]=+b.dataset.i;syncResp()}));
+document.querySelectorAll('.pre button').forEach(b=>b.addEventListener('click',()=>{Object.assign(T,PRESETS[+b.dataset.p]);syncResp()}));
 syncResp();
 function feed(f){
   const now=performance.now(),dt=Math.min(250,now-(lastT||now));lastT=now;
