@@ -1,0 +1,35 @@
+name: Build Practro APK
+on:
+  push:
+    paths: ['practro/**', '.github/workflows/practro.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: practro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build
+        run: gradle assembleDebug --no-daemon
+      - run: cp app/build/outputs/apk/debug/app-debug.apk ../Practro.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Practro-apk
+          path: Practro.apk
+      - name: Publish download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete practro-latest -y --cleanup-tag || true
+          gh release create practro-latest ../Practro.apk -t "Practro" -n "Download Practro.apk and open it on your Android phone to install."
